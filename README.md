@@ -26,7 +26,7 @@ O projeto desenvolve-se em três fases incrementais, todas neste repositório. C
 | Fase | Trabalho principal | Tag | Estado |
 |---|---|---|---|
 | 1 | Análise e modelação conceptual | `v1.0` | documentação e modelo conceptual concluídos; tag existente `v1.0-e1` |
-| 2 | Projeto lógico e implementação | `v2.0` | requisitos 6.1–6.5 cumpridos; revisão final; tag existente `v2-0-e2` |
+| 2 | Projeto lógico e implementação | `v2.0` | requisitos 6.1–6.5 cumpridos; revisão final; tag existente `v2.0-e2` |
 | 3 | Exploração, controlo de acesso e testes | `v3.0` | por fazer |
 
 ## Modelo conceptual
@@ -142,8 +142,7 @@ Notas: no Mermaid o relacionamento `INCLUI` aparece como entidade associativa (n
 │   ├── servicos_pagamentos.sql      # vendas (João)
 │   ├── vistas.sql
 │   ├── run_all.sql                  # recriação e povoamento numa transação
-│   ├── consultas_q01_q07.sql
-│   └── consultas_q08_q14.sql
+│   └── consultas.sql                # Q01–Q14 (Q01–Q07 Diogo; Q08–Q14 João)
 ├── dados/
 │   ├── povoamento_nucleo.sql
 │   └── povoamento_servicos.sql
@@ -209,16 +208,10 @@ Pode repetir-se o comando de recriação: os IDs voltam ao início e os dados
 ficam iguais. Se ocorrer um erro, a transação não é confirmada. Não repetir
 isoladamente os INSERT de povoamento sobre dados já carregados.
 
-Executar as consultas:
+Executar as consultas Q01–Q14:
 
 ```powershell
-& "C:\Program Files\PostgreSQL\18\bin\psql.exe" -X -v ON_ERROR_STOP=1 -U postgres -d Alojamento -f sql/consultas_q08_q14.sql
-```
-
-Para executar também as consultas Q01–Q07 já existentes:
-
-```powershell
-& "C:\Program Files\PostgreSQL\18\bin\psql.exe" -X -v ON_ERROR_STOP=1 -U postgres -d Alojamento -f sql/consultas_q01_q07.sql
+& "C:\Program Files\PostgreSQL\18\bin\psql.exe" -X -v ON_ERROR_STOP=1 -U postgres -d Alojamento -f sql/consultas.sql
 ```
 
 Q01–Q03 têm parâmetros de exemplo nas CTE `parametros`. Q06 usa noites reais,

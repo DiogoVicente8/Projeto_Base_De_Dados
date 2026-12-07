@@ -126,7 +126,7 @@ As regras RN12 a RN16 (consumos, pagamentos e total) estão na parte do João.
 # Fase 2: parte do João (serviços, consumos e pagamentos)
 
 Tabelas desta parte: `servico`, `pagamento` e `consumo` (entidade fraca `CONSUMO` do modelo conceptual), mais a vista `v_reserva_total` (atributo derivado `total`).
-Scripts: [`sql/servicos_pagamentos.sql`](../sql/servicos_pagamentos.sql), [`sql/vistas.sql`](../sql/vistas.sql), [`sql/run_all.sql`](../sql/run_all.sql) (corre tudo pela ordem certa) e [`sql/consultas_q08_q14.sql`](../sql/consultas_q08_q14.sql).
+Scripts: [`sql/servicos_pagamentos.sql`](../sql/servicos_pagamentos.sql), [`sql/vistas.sql`](../sql/vistas.sql), [`sql/run_all.sql`](../sql/run_all.sql) (corre tudo pela ordem certa) e [`sql/consultas.sql`](../sql/consultas.sql) (Q08–Q14 a partir da Q08).
 Dados: [`dados/povoamento_servicos.sql`](../dados/povoamento_servicos.sql).
 
 ---
@@ -249,7 +249,7 @@ As nove tabelas das duas partes estão em **BCNF**:
 
 ## 6. Consultas Q08 a Q14
 
-Ficheiro: [`sql/consultas_q08_q14.sql`](../sql/consultas_q08_q14.sql).
+Ficheiro: [`sql/consultas.sql`](../sql/consultas.sql) (Q08–Q14 a partir da Q08).
 
 | Id | Interpretação e técnica |
 |---|---|
