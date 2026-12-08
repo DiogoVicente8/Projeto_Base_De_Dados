@@ -21,7 +21,8 @@ BEGIN
 
     RETURN NEW;
 END;
-$$ LANGUAGE plpgsql;
+$$ LANGUAGE plpgsql
+SECURITY DEFINER SET search_path = public;
 
 CREATE TRIGGER trg_rn03_rq
 BEFORE INSERT OR UPDATE OF id_reserva, numero_quarto ON reserva_quarto
@@ -58,7 +59,8 @@ BEGIN
 
     RETURN NEW;
 END;
-$$ LANGUAGE plpgsql;
+$$ LANGUAGE plpgsql
+SECURITY DEFINER SET search_path = public;
 
 CREATE TRIGGER trg_rn03_reserva
 BEFORE UPDATE OF data_entrada_prev, data_saida_prev, estado ON reserva

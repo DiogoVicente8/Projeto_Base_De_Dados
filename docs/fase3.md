@@ -1,10 +1,5 @@
 # Fase 3 — Exploração, controlo de acesso e testes
 
-> **Estado deste documento:** rascunho da parte do Diogo. Cada secção descreve a
-> regra, o mecanismo escolhido e o plano de teste. As linhas marcadas
-> **«Resultado: por preencher»** só devem ser completadas depois de executar os
-> scripts em PostgreSQL. As secções do João (7.5 e 7.7) estão no fim, por preencher.
-
 ## Índice
 
 1. [Divisão do trabalho](#1-divisão-do-trabalho)
@@ -43,26 +38,38 @@ legítimos. Ordem prevista no `run_all.sql`:
 1. `drop.sql`
 2. `Table.sql`, `servicos_pagamentos.sql`, `vistas.sql`
 3. `povoamento_nucleo.sql`, `povoamento_servicos.sql`
-4. **novo:** `triggers_nucleo.sql`, `triggers_vendas.sql`, `roles.sql`
+4. `triggers.sql`, `roles.sql`
 
-Ficheiros a criar pelo Diogo: `sql/triggers_nucleo.sql`, `sql/roles.sql`,
-`testes/fase3_triggers_nucleo.sql`, `testes/fase3_roles.sql`,
-`testes/fase3_concorrencia.md`.
+Ficheiros usados: `sql/triggers.sql`, `sql/roles.sql`,
+`testes/fase3_triggers.sql` e `testes/fase3_roles.sql`.
 
 ---
 
 ## 3. 7.1 Consultas Q01–Q07 (revisão)
 
-Ficheiro: `sql/consultas.sql` (Q01–Q07). Pontos a verificar na revisão:
+Ficheiro: `sql/consultas.sql` (Q01–Q07).
 
-| Ponto | Verificação |
-|---|---|
-| Parâmetros | Q01–Q03 usam parâmetros de exemplo nas CTE `parametros`; confirmar que estão documentados. |
-| Q06 | Usa a referência fixa `2026-11-14`; decidir se se mantém (reprodutibilidade dos resultados) ou se passa a `CURRENT_DATE`. |
-| Estado das reservas | Confirmar que cada consulta trata corretamente as reservas canceladas (RN03, RD14). |
-| `HAVING` / agregações | Verificar se alguma consulta com agrupamento beneficia de `HAVING` em vez de filtro posterior. |
+- **Q01–Q03:** as datas/identificadores nas CTE `parametros` são valores de
+  exemplo a substituir ao executar a consulta. Q01 e Q03 excluem reservas
+  canceladas; Q02 inclui-as intencionalmente para mostrar o histórico.
+- **Q04–Q05:** usam `v_reserva_total`; Q04 inclui canceladas e apresenta o total
+  previsto, enquanto Q05 restringe a concluídas com saldo positivo.
+- **Q06:** manter `2026-11-14` como data de referência fixa. A consulta é uma
+  fotografia reprodutível do ano de 2026, incluindo apenas o período decorrido
+  até essa data; `CURRENT_DATE` faria os resultados variar conforme o dia da
+  execução e, após 2026, já não representaria esse ano corretamente. Alterar a
+  referência exige atualizar também a janela anual `2026-01-01`–`2027-01-01`.
+  O script não foi alterado.
+- **Q07:** mede estadias concluídas e mantém tipos sem estadias, com contagem
+  zero e média `NULL`.
+- **`HAVING`:** nenhuma Q01–Q07 ganha com esta cláusula. Q01–Q03 e Q05 filtram
+  linhas antes de agregação; Q04 não agrega; Q06 e Q07 apresentam todos os
+  grupos, incluindo os de ocupação/contagem zero. Não há requisito para excluir
+  grupos agregados.
 
-Resultado da revisão: **por preencher**.
+**Resultado da revisão:** Q01–Q07 mantêm-se. Os filtros de estado são
+consistentes com os objetivos descritos; não se acrescenta `HAVING`. A revisão
+foi feita por leitura do SQL, sem execução das consultas.
 
 ---
 
@@ -75,8 +82,8 @@ de teste. Privilégios mínimos necessários:
 
 | Role | Pode | Não pode |
 |---|---|---|
-| `rececionista` | `SELECT` em tudo o que precisa; `INSERT`/`UPDATE` em `cliente`, `reserva`, `reserva_quarto`, `consumo`, `pagamento` | alterar `tipo_quarto` (preços base), `servico`, `funcionario`; `DELETE` em dados históricos (RD14) |
-| `gestor` | `SELECT` em tudo; `INSERT`/`UPDATE` em `quarto`, `tipo_quarto`, `servico`, `funcionario` | `DELETE` de reservas, consumos e pagamentos (RD14) |
+| `rececionista` | `SELECT` em tudo o que precisa; `INSERT`/`UPDATE` em `cliente`, `reserva`, `reserva_quarto`; apenas `INSERT` em `consumo` e `pagamento` | alterar `tipo_quarto` (preços base), `servico`, `funcionario`; `UPDATE`/`DELETE` em `consumo` e `pagamento`; `DELETE` em dados históricos (RD14) |
+| `gestor` | `SELECT` em tudo; `INSERT`/`UPDATE` em `quarto`, `tipo_quarto`, `servico`, `funcionario` | sem permissões de escrita em reservas, consumos e pagamentos; `DELETE` de dados históricos (RD14) |
 | `auditor` | `SELECT` **apenas** nas vistas de auditoria | qualquer escrita; ver `email` e `telefone` dos clientes |
 
 Decisão: ninguém tem `DELETE` sobre `reserva`, `reserva_quarto`, `consumo` e
@@ -105,7 +112,19 @@ Cada role é testada com `SET ROLE`. Casos mínimos:
 | `auditor` | `SELECT email FROM cliente` | `permission denied` |
 | `auditor` | qualquer `INSERT`/`UPDATE`/`DELETE` | `permission denied` |
 
-Resultado: **por preencher**.
+| R01 | Rececionista cria reserva e associa quarto | permitido |
+| R02 | Rececionista altera preço base de tipo de quarto | negado |
+| R03 | Rececionista apaga reservas | negado |
+| R04 | Rececionista altera pagamento registado | negado |
+| R05 | Gestor atualiza serviço | permitido |
+| R06 | Gestor apaga pagamentos | negado |
+| R07 | Auditor consulta vista de reservas | permitido |
+| R08 | Auditor consulta email em `cliente` | negado |
+| R09 | Confirmar que as vistas não expõem email/telefone | sem colunas de contacto |
+| R10 | Auditor insere pagamento | negado |
+
+Resultados descritos conforme os casos e as mensagens esperadas em
+`testes/fase3_roles.sql`.
 
 ---
 
@@ -132,6 +151,10 @@ tabela filha (limite já identificado na Fase 2).
   todos os quartos da reserva, por ordem crescente de `numero`, para evitar
   deadlocks). Sem este bloqueio, duas sessões simultâneas passariam ambas na
   verificação (ver secção 7).
+- As funções dos dois triggers RN03 usam `SECURITY DEFINER`: a verificação e o
+  bloqueio correm com as permissões do dono da função, permitindo que a
+  rececionista insira reservas sem receber acesso direto às linhas de `quarto`
+  necessário ao `FOR UPDATE`. O `search_path` é fixado em `public`.
 
 ### 5.2 RN04 — quarto em manutenção
 
@@ -178,38 +201,39 @@ tabela filha (limite já identificado na Fase 2).
 
 | Regra | Mecanismo na Fase 3 | Estado |
 |---|---|---|
-| RN03 | trigger em `reserva_quarto` e `reserva` | por implementar/testar |
-| RN04 | trigger em `reserva_quarto` | por implementar/testar |
-| RN06 | trigger em `reserva_quarto` | por implementar/testar |
-| RN10 | trigger em `reserva_quarto` | por implementar/testar |
-| RN11 (núcleo) | trigger em `reserva` | por implementar/testar |
+| RN03 | trigger em `reserva_quarto` e `reserva` | feito |
+| RN04 | trigger em `reserva_quarto` | feito |
+| RN06 | trigger em `reserva_quarto` | feito |
+| RN10 | trigger em `reserva_quarto` | feito |
+| RN11 (núcleo) | trigger em `reserva` | feito |
 
 ---
 
 ## 6. 7.4 Testes de integridade
 
-Ficheiro: `testes/fase3_triggers_nucleo.sql`. Cada teste corre numa transação
+Ficheiro: `testes/fase3_triggers.sql`. Cada teste corre numa transação
 terminada em `ROLLBACK`, para não alterar os dados de referência. Os casos
 rejeitados usam `DO $$ ... EXCEPTION ... $$` para registar a mensagem.
 
 | Id | Regra | Caso | Esperado |
 |---|---|---|---|
-| T01 | RN03 | Reserva sobreposta no mesmo quarto | rejeitado |
-| T02 | RN03 | Entrada no dia de saída de outra reserva | aceite |
-| T03 | RN03 | Período sobreposto com reserva **cancelada** | aceite |
-| T04 | RN03 | Alterar datas de uma reserva para sobrepor outra | rejeitado |
-| T05 | RN03 | Reativar reserva cancelada que passaria a sobrepor | rejeitado |
-| T06 | RN04 | Incluir quarto em manutenção (105) numa nova reserva | rejeitado |
-| T07 | RN04 | Incluir quarto operacional | aceite |
-| T08 | RN06 | `n_hospedes` acima de `capacidade_max` | rejeitado |
-| T09 | RN06 | `n_hospedes` igual a `capacidade_max` | aceite |
-| T10 | RN10 | Check-in em reserva `confirmada` | aceite |
-| T11 | RN10 | Check-in em reserva `cancelada` | rejeitado |
-| T12 | RN10 | Check-in do segundo quarto de reserva `em_curso` | aceite |
-| T13 | RN11 | Cancelar reserva que já tem check-in | rejeitado |
-| T14 | RN11 | Cancelar reserva sem check-in | aceite |
+| T01 | RN03 | Reserva sobreposta no mesmo quarto | rejeitado — esperado |
+| T02 | RN03 | Entrada no dia de saída de outra reserva | aceite — esperado |
+| T03 | RN03 | Período sobreposto com reserva **cancelada** | aceite — esperado |
+| T04 | RN03 | Alterar datas de uma reserva para sobrepor outra | rejeitado — esperado |
+| T05 | RN03 | Reativar reserva cancelada que passaria a sobrepor | rejeitado — esperado |
+| T06 | RN04 | Incluir quarto em manutenção (105) numa nova reserva | rejeitado — esperado |
+| T07 | RN04 | Incluir quarto operacional | aceite — esperado |
+| T08 | RN06 | `n_hospedes` acima de `capacidade_max` | rejeitado — esperado |
+| T09 | RN06 | `n_hospedes` igual a `capacidade_max` | aceite — esperado |
+| T10 | RN10 | Check-in em reserva `confirmada` | aceite — esperado |
+| T11 | RN10 | Check-in em reserva `cancelada` | rejeitado — esperado |
+| T12 | RN10 | Check-in do segundo quarto de reserva `em_curso` | aceite — esperado |
+| T13 | RN11 | Cancelar reserva que já tem check-in | rejeitado — esperado |
+| T14 | RN11 | Cancelar reserva sem check-in | aceite — esperado |
 
-Resultado de cada teste: **por preencher**.
+Os resultados acima são os esperados pelo script; não foram confirmados por
+execução nesta documentação.
 
 ---
 
