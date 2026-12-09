@@ -17,7 +17,7 @@
 
 | Ponto | Diogo | João |
 |---|---|---|
-| Feedback da v2.0 | Em conjunto | Em conjunto |
+| Feedback da v2.0 | Em conjunto: sem correções (feedback positivo) | Em conjunto: sem correções (feedback positivo) |
 | 7.1 Consultas | Revê Q01–Q07 | Revê Q08–Q14 e usa `HAVING` onde for natural |
 | 7.2 Roles e vista do auditor | Faz e testa | Revê |
 | 7.3 Triggers | RN03, RN04, RN06, RN10/RN11 | RN15, RN11/RN12 nos consumos, RN14, `n_seq` automático |
@@ -33,7 +33,7 @@
 Os triggers e as roles só são criados **depois** do povoamento. O povoamento
 da Fase 2 inclui reservas concluídas com check-in real e o quarto 105 em
 manutenção; se os triggers já existissem, a carga rejeitaria dados históricos
-legítimos. Ordem prevista no `run_all.sql`:
+legítimos. Ordem no `run_all.sql`:
 
 1. `drop.sql`
 2. `Table.sql`, `servicos_pagamentos.sql`, `vistas.sql`
@@ -41,7 +41,8 @@ legítimos. Ordem prevista no `run_all.sql`:
 4. `triggers.sql`, `roles.sql`
 
 Ficheiros usados: `sql/triggers.sql`, `sql/roles.sql`,
-`testes/fase3_triggers.sql` e `testes/fase3_roles.sql`.
+`testes/fase3_triggers.sql`, `testes/fase3_roles.sql` e
+`testes/fase3_concorrencia.sql`.
 
 ---
 
@@ -77,54 +78,48 @@ foi feita por leitura do SQL, sem execução das consultas.
 
 ### 4.1 Papéis (fonte: `docs/fase1.md`, secção 5)
 
-Três roles de grupo, sem `LOGIN` (`NOLOGIN`), às quais se associam utilizadores
-de teste. Privilégios mínimos necessários:
+Três roles de grupo, sem `LOGIN` (`NOLOGIN`): servem só para agrupar
+privilégios e são testadas com `SET ROLE`, sem palavras-passe no repositório.
+Privilégios mínimos necessários:
 
 | Role | Pode | Não pode |
 |---|---|---|
 | `rececionista` | `SELECT` em tudo o que precisa; `INSERT`/`UPDATE` em `cliente`, `reserva`, `reserva_quarto`; apenas `INSERT` em `consumo` e `pagamento` | alterar `tipo_quarto` (preços base), `servico`, `funcionario`; `UPDATE`/`DELETE` em `consumo` e `pagamento`; `DELETE` em dados históricos (RD14) |
-| `gestor` | `SELECT` em tudo; `INSERT`/`UPDATE` em `quarto`, `tipo_quarto`, `servico`, `funcionario` | sem permissões de escrita em reservas, consumos e pagamentos; `DELETE` de dados históricos (RD14) |
+| `gestor` | `SELECT` em tudo; `INSERT`/`UPDATE` em `quarto`, `tipo_quarto`, `servico`, `funcionario` | escrever em reservas, consumos e pagamentos; `DELETE` de dados históricos (RD14) |
 | `auditor` | `SELECT` **apenas** nas vistas de auditoria | qualquer escrita; ver `email` e `telefone` dos clientes |
 
 Decisão: ninguém tem `DELETE` sobre `reserva`, `reserva_quarto`, `consumo` e
 `pagamento`, porque RD14 exige manter o histórico de reservas concluídas e canceladas.
 
-### 4.2 Vista do auditor
+### 4.2 Vistas do auditor
 
-O auditor não deve ver contactos pessoais. Proposta: vistas derivadas que
-excluem `email` e `telefone`, e **revogar** o acesso às tabelas base:
+O auditor não vê contactos pessoais. Tem acesso apenas a vistas derivadas que
+excluem `email` e `telefone`, e **nenhum** acesso às tabelas base:
 
 - `v_auditor_reserva`: `v_reserva_total` com o nome do cliente (sem contactos).
 - `v_auditor_consumo` e `v_auditor_pagamento`: valores e datas para conferir receitas.
 
 ### 4.3 Testes de roles
 
-Cada role é testada com `SET ROLE`. Casos mínimos:
+Ficheiro: `testes/fase3_roles.sql`. Cada role é testada com `SET LOCAL ROLE`,
+numa transação terminada em `ROLLBACK`.
 
-| Role | Operação | Resultado esperado |
-|---|---|---|
-| `rececionista` | `INSERT` numa reserva | permitido |
-| `rececionista` | `UPDATE tipo_quarto SET preco_base_noite = ...` | `permission denied` |
-| `rececionista` | `DELETE FROM reserva` | `permission denied` |
-| `gestor` | `UPDATE servico SET preco_unitario = ...` | permitido |
-| `gestor` | `DELETE FROM pagamento` | `permission denied` |
-| `auditor` | `SELECT` em `v_auditor_reserva` | permitido |
-| `auditor` | `SELECT email FROM cliente` | `permission denied` |
-| `auditor` | qualquer `INSERT`/`UPDATE`/`DELETE` | `permission denied` |
+| Id | Role | Operação | Esperado |
+|---|---|---|---|
+| R01 | `rececionista` | Cria reserva e associa quarto | permitido |
+| R02 | `rececionista` | Altera preço base de tipo de quarto | negado |
+| R03 | `rececionista` | Apaga reservas | negado |
+| R04 | `rececionista` | Altera pagamento registado | negado |
+| R05 | `gestor` | Atualiza serviço | permitido |
+| R06 | `gestor` | Apaga pagamentos | negado |
+| R07 | `auditor` | Consulta `v_auditor_reserva` | permitido |
+| R08 | `auditor` | Consulta `email` em `cliente` | negado |
+| R09 | — | Vistas do auditor não expõem `email`/`telefone` | sem colunas de contacto |
+| R10 | `auditor` | Insere pagamento | negado |
 
-| R01 | Rececionista cria reserva e associa quarto | permitido |
-| R02 | Rececionista altera preço base de tipo de quarto | negado |
-| R03 | Rececionista apaga reservas | negado |
-| R04 | Rececionista altera pagamento registado | negado |
-| R05 | Gestor atualiza serviço | permitido |
-| R06 | Gestor apaga pagamentos | negado |
-| R07 | Auditor consulta vista de reservas | permitido |
-| R08 | Auditor consulta email em `cliente` | negado |
-| R09 | Confirmar que as vistas não expõem email/telefone | sem colunas de contacto |
-| R10 | Auditor insere pagamento | negado |
-
-Resultados descritos conforme os casos e as mensagens esperadas em
-`testes/fase3_roles.sql`.
+**Resultado:** R01–R10 comportam-se como esperado (10 de 10). O R01 só passa
+porque as funções do RN03 usam `SECURITY DEFINER` (secção 5.1): sem isso, a
+rececionista não conseguiria criar reservas.
 
 ---
 
@@ -152,9 +147,9 @@ tabela filha (limite já identificado na Fase 2).
   deadlocks). Sem este bloqueio, duas sessões simultâneas passariam ambas na
   verificação (ver secção 7).
 - As funções dos dois triggers RN03 usam `SECURITY DEFINER`: a verificação e o
-  bloqueio correm com as permissões do dono da função, permitindo que a
-  rececionista insira reservas sem receber acesso direto às linhas de `quarto`
-  necessário ao `FOR UPDATE`. O `search_path` é fixado em `public`.
+  bloqueio correm com as permissões do dono da função. O `FOR UPDATE` exige
+  permissão de `UPDATE` em `quarto`, que a rececionista não deve ter. O
+  `search_path` é fixado em `public`.
 
 ### 5.2 RN04 — quarto em manutenção
 
@@ -163,7 +158,7 @@ tabela filha (limite já identificado na Fase 2).
 - `BEFORE INSERT OR UPDATE OF numero_quarto ON reserva_quarto`: rejeita se
   `quarto.estado = 'manutencao'`.
 - Aplica-se só a novas inclusões; não revalida reservas existentes. Colocar um
-  quarto em manutenção com reservas futuras fica fora do âmbito (decisão a registar).
+  quarto em manutenção com reservas futuras fica fora do âmbito (limitação conhecida).
 
 ### 5.3 RN06 — hóspedes não excedem a capacidade
 
@@ -172,7 +167,7 @@ tabela filha (limite já identificado na Fase 2).
 - O mínimo de 1 já é garantido por `CHECK` (`ck_reserva_quarto_hospedes`).
 - `BEFORE INSERT OR UPDATE OF n_hospedes, numero_quarto ON reserva_quarto`:
   compara `n_hospedes` com `tipo_quarto.capacidade_max`, via `quarto`.
-- **Decisão a confirmar com o João:** alterar `quarto.id_tipo` ou
+- **Limitação conhecida:** alterar `quarto.id_tipo` ou
   `tipo_quarto.capacidade_max` não revalida reservas existentes; só se validam
   inserções e alterações de `reserva_quarto`.
 
@@ -217,54 +212,65 @@ rejeitados usam `DO $$ ... EXCEPTION ... $$` para registar a mensagem.
 
 | Id | Regra | Caso | Esperado |
 |---|---|---|---|
-| T01 | RN03 | Reserva sobreposta no mesmo quarto | rejeitado — esperado |
-| T02 | RN03 | Entrada no dia de saída de outra reserva | aceite — esperado |
-| T03 | RN03 | Período sobreposto com reserva **cancelada** | aceite — esperado |
-| T04 | RN03 | Alterar datas de uma reserva para sobrepor outra | rejeitado — esperado |
-| T05 | RN03 | Reativar reserva cancelada que passaria a sobrepor | rejeitado — esperado |
-| T06 | RN04 | Incluir quarto em manutenção (105) numa nova reserva | rejeitado — esperado |
-| T07 | RN04 | Incluir quarto operacional | aceite — esperado |
-| T08 | RN06 | `n_hospedes` acima de `capacidade_max` | rejeitado — esperado |
-| T09 | RN06 | `n_hospedes` igual a `capacidade_max` | aceite — esperado |
-| T10 | RN10 | Check-in em reserva `confirmada` | aceite — esperado |
-| T11 | RN10 | Check-in em reserva `cancelada` | rejeitado — esperado |
-| T12 | RN10 | Check-in do segundo quarto de reserva `em_curso` | aceite — esperado |
-| T13 | RN11 | Cancelar reserva que já tem check-in | rejeitado — esperado |
-| T14 | RN11 | Cancelar reserva sem check-in | aceite — esperado |
+| T01 | RN03 | Reserva sobreposta no mesmo quarto | rejeitado |
+| T02 | RN03 | Entrada no dia de saída de outra reserva | aceite |
+| T03 | RN03 | Período sobreposto com reserva **cancelada** | aceite |
+| T04 | RN03 | Alterar datas de uma reserva para sobrepor outra | rejeitado |
+| T05 | RN03 | Reativar reserva cancelada que passaria a sobrepor | rejeitado |
+| T06 | RN04 | Incluir quarto em manutenção (105) numa nova reserva | rejeitado |
+| T07 | RN04 | Incluir quarto operacional | aceite |
+| T08 | RN06 | `n_hospedes` acima de `capacidade_max` | rejeitado |
+| T09 | RN06 | `n_hospedes` igual a `capacidade_max` | aceite |
+| T10 | RN10 | Check-in em reserva `confirmada` | aceite |
+| T11 | RN10 | Check-in em reserva `cancelada` | rejeitado |
+| T12 | RN10 | Check-in do segundo quarto de reserva `em_curso` | aceite |
+| T13 | RN11 | Cancelar reserva que já tem check-in | rejeitado |
+| T14 | RN11 | Cancelar reserva sem check-in | aceite |
 
-Os resultados acima são os esperados pelo script; não foram confirmados por
-execução nesta documentação.
+**Resultado:** T01–T14 comportam-se como esperado (14 de 14). Cada caso
+rejeitado devolve a mensagem da regra correspondente (`RN03`, `RN04`, `RN06`,
+`RN10` ou `RN11`).
 
 ---
 
 ## 7. 7.6 Concorrência
 
-### 7.1 Problema
+### 7.6.1 Problema
 
 Em `READ COMMITTED` (nível por omissão), duas sessões que reservam o **mesmo
 quarto em datas sobrepostas** no mesmo instante não veem as inserções não
 confirmadas uma da outra. Um trigger que só faz `SELECT` para detetar a
 sobreposição deixa ambas passar, violando RN03.
 
-### 7.2 Cenário (duas sessões `psql`)
+### 7.6.2 Cenário (duas sessões `psql`)
 
-| Passo | Sessão A (Diogo) | Sessão B (João) |
+| Passo | Sessão A | Sessão B |
 |---|---|---|
 | 1 | `BEGIN;` | `BEGIN;` |
 | 2 | `INSERT` da reserva X no quarto Q, datas D1–D2 | |
 | 3 | | `INSERT` da reserva Y no mesmo quarto Q, datas sobrepostas |
 | 4 | `COMMIT;` | `COMMIT;` |
 
-### 7.3 Resultado esperado
+### 7.6.3 Resultado
 
-- **Sem bloqueio:** ambos os `INSERT` e ambos os `COMMIT` são aceites; o quarto
-  fica com duas reservas sobrepostas (RN03 violada).
-- **Com `SELECT ... FOR UPDATE` no quarto (secção 5.1):** no passo 3 a sessão B
-  **espera** pela sessão A; depois do `COMMIT` de A, a verificação de B vê a
-  reserva X e rejeita Y.
+Experiência em PostgreSQL 18.6, com duas sessões `psql`, no quarto 201: a
+sessão A reservou de 10 a 15 de maio (reserva 11) e a sessão B de 12 a 18 de
+maio (reserva 12), com datas sobrepostas.
 
-Também se testa o caso sem sobreposição (quartos diferentes), que não deve
-bloquear. Resultado de cada execução, com e sem bloqueio: **por preencher**.
+| | Sem bloqueio | Com bloqueio (`FOR UPDATE`) |
+|---|---|---|
+| `INSERT` da B | aceite de imediato | ficou parado até a A fazer `COMMIT` |
+| Resultado da B | `COMMIT` aceite | rejeitada com `RN03` |
+| Quarto 201 no fim | duas reservas sobrepostas | só a reserva 11 |
+
+Sem bloqueio, a sessão B não vê a reserva da A enquanto esta não for
+confirmada (`READ COMMITTED`) e a verificação não deteta a sobreposição. Com o
+`FOR UPDATE`, a B espera, e depois do `COMMIT` da A já vê a reserva 11 e é
+rejeitada. A versão sem bloqueio usada na experiência está em
+`testes/fase3_concorrencia.sql`.
+
+**Conclusão:** o `FOR UPDATE` no quarto é necessário para o RN03 com sessões
+simultâneas; um `SELECT` sozinho não chega.
 
 ---
 

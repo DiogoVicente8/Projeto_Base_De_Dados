@@ -1,3 +1,4 @@
+-- Active: 1794670090465@@127.0.0.1@5432@Alojamento
 # BDAD 2026/27 — Base de dados de Alojamento Local
 
 Projeto prático da UC de **Bases de Dados (BDAD)**, Engenharia Informática, UFP, 3º ano, 1º semestre. Docente: José Torres.
@@ -141,12 +142,16 @@ Notas: no Mermaid o relacionamento `INCLUI` aparece como entidade associativa (n
 │   ├── Table.sql                    # núcleo (Diogo)
 │   ├── servicos_pagamentos.sql      # vendas (João)
 │   ├── vistas.sql
-│   ├── run_all.sql                  # recriação e povoamento numa transação
-│   └── consultas.sql                # Q01–Q14 (Q01–Q07 Diogo; Q08–Q14 João)
+│   ├── run_all.sql                  # recriação e povoamento numa transação├──
+│   ├── consultas.sql                # Q01–Q14 (Q01–Q07 Diogo; Q08–Q14 João)
+│   ├── roles.sql
+│   └── triggers.sql 
 ├── dados/
 │   ├── povoamento_nucleo.sql
 │   └── povoamento_servicos.sql
-└── testes/                         # reservado para a Fase 3
+├── testes/                         # reservado para a Fase 3
+│   ├── fase3_roles.sql
+│   └── fase3_triggers.sql
 ```
 
 ## Documentação por fase
