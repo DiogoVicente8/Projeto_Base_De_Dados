@@ -1,4 +1,3 @@
--- Active: 1794670090465@@127.0.0.1@5432@Alojamento
 # BDAD 2026/27 — Base de dados de Alojamento Local
 
 Projeto prático da UC de **Bases de Dados (BDAD)**, Engenharia Informática, UFP, 3º ano, 1º semestre. Docente: José Torres.
@@ -12,7 +11,7 @@ Projeto prático da UC de **Bases de Dados (BDAD)**, Engenharia Informática, UF
 | Nome | GitHub |
 |---|---|
 | Diogo Vicente | [DiogoVicente8](https://github.com/DiogoVicente8) |
-| João Reis | [@joaoreis2121](https://github.com/joaoreis2121) |
+| João Reis | [joaoreis2121](https://github.com/joaoreis2121) |
 
 ## Objetivo e âmbito
 
@@ -28,7 +27,7 @@ O projeto desenvolve-se em três fases incrementais, todas neste repositório. C
 |---|---|---|---|
 | 1 | Análise e modelação conceptual | `v1.0` | documentação e modelo conceptual concluídos; tag existente `v1.0-e1` |
 | 2 | Projeto lógico e implementação | `v2.0` | requisitos 6.1–6.5 cumpridos; revisão final; tag existente `v2.0-e2` |
-| 3 | Exploração, controlo de acesso e testes | `v3.0` | por fazer |
+| 3 | Exploração, controlo de acesso e testes | `v3.0` | em curso: triggers do núcleo, roles, vistas do auditor, testes e concorrência concluídos (Diogo); transações, desempenho/índices e triggers das vendas por concluir (João); tag `v3.0` por criar |
 
 ## Modelo conceptual
 
@@ -131,7 +130,8 @@ Notas: no Mermaid o relacionamento `INCLUI` aparece como entidade associativa (n
 ├── README.md
 ├── docs/
 │   ├── fase1.md
-│   └── fase2.md                     # mapeamento, normalização, regras e validação
+│   ├── fase2.md                     # mapeamento, normalização, regras e validação
+│   └── fase3.md                     # roles, triggers, testes e concorrência
 ├── modelos/
 │   ├── modelo_conceptual.drawio     # modelo principal de Chen (draw.io)
 │   ├── modelo_conceptual.png
@@ -142,16 +142,17 @@ Notas: no Mermaid o relacionamento `INCLUI` aparece como entidade associativa (n
 │   ├── Table.sql                    # núcleo (Diogo)
 │   ├── servicos_pagamentos.sql      # vendas (João)
 │   ├── vistas.sql
-│   ├── run_all.sql                  # recriação e povoamento numa transação├──
-│   ├── consultas.sql                # Q01–Q14 (Q01–Q07 Diogo; Q08–Q14 João)
-│   ├── roles.sql
-│   └── triggers.sql 
+│   ├── triggers.sql                 # triggers do núcleo (Diogo)
+│   ├── roles.sql                    # roles e vistas do auditor (Diogo)
+│   ├── run_all.sql                  # recriação e povoamento numa transação
+│   └── consultas.sql                # Q01–Q14 (Q01–Q07 Diogo; Q08–Q14 João)
 ├── dados/
 │   ├── povoamento_nucleo.sql
 │   └── povoamento_servicos.sql
-├── testes/                         # reservado para a Fase 3
-│   ├── fase3_roles.sql
-│   └── fase3_triggers.sql
+└── testes/                          # Fase 3
+    ├── fase3_triggers.sql           # T01–T14
+    ├── fase3_roles.sql              # R01–R10
+    └── fase3_concorrencia.sql       # RN03 sem bloqueio (só para a experiência)
 ```
 
 ## Documentação por fase
@@ -166,12 +167,13 @@ Notas: no Mermaid o relacionamento `INCLUI` aparece como entidade associativa (n
   - Rastreabilidade
 
 - **Fase 2:** [`docs/fase2.md`](docs/fase2.md), com a auditoria dos requisitos 6.1–6.5 e as limitações previstas para a Fase 3.
+- **Fase 3:** [`docs/fase3.md`](docs/fase3.md), com roles e vistas do auditor, triggers do núcleo, testes de integridade e a experiência de concorrência.
 - **Modelo relacional:** [`modelos/modelo_relacional.md`](modelos/modelo_relacional.md).
 
 A entrega da Fase 2 corresponde às secções 6.1–6.5 do enunciado: modelo
 relacional, normalização, implementação, povoamento e início das consultas.
 Não é obrigatório concluir Q01–Q14 nesta fase; as consultas já existentes
-foram preservadas. Os testes formais ficam para a Fase 3.
+foram preservadas. Os testes formais passaram para a Fase 3 (`testes/`).
 
 ## Como reproduzir a base de dados e executar as consultas
 
@@ -202,12 +204,14 @@ Recriar as tabelas do projeto e carregar todos os dados:
 
 `run_all.sql` executa, por esta ordem, numa transação com `ON_ERROR_STOP`:
 
-1. `sql/drop.sql` — remove as tabelas anteriores, a vista dependente e as identidades.
+1. `sql/drop.sql` — remove as tabelas anteriores, a vista dependente, as identidades e as roles.
 2. `sql/Table.sql` — cria as seis tabelas do núcleo.
 3. `sql/servicos_pagamentos.sql` — cria as três tabelas de vendas.
 4. `sql/vistas.sql` — cria `v_reserva_total`.
 5. `dados/povoamento_nucleo.sql` — tipos, quartos, clientes, funcionários e reservas.
 6. `dados/povoamento_servicos.sql` — serviços, consumos e pagamentos.
+7. `sql/triggers.sql` — triggers do núcleo (RN03, RN04, RN06, RN10, RN11), criados **depois** dos dados.
+8. `sql/roles.sql` — roles `rececionista`, `gestor` e `auditor`, vistas do auditor e privilégios.
 
 Pode repetir-se o comando de recriação: os IDs voltam ao início e os dados
 ficam iguais. Se ocorrer um erro, a transação não é confirmada. Não repetir
@@ -226,6 +230,18 @@ estadias concluídas por quarto. Q11 depende de `CURRENT_DATE`. Q13 mede
 cancelamentos pelo mês de criação da reserva, pois não se guarda a data do
 cancelamento. Estas interpretações estão detalhadas na documentação da Fase 2.
 
+Correr os testes da Fase 3 (com a base já criada pelo `run_all.sql`). Cada ficheiro
+termina em `ROLLBACK` e imprime uma linha `OK` ou `FALHOU` por teste:
+
+```powershell
+& "C:\Program Files\PostgreSQL\18\bin\psql.exe" -X -U postgres -d Alojamento -f testes/fase3_triggers.sql
+& "C:\Program Files\PostgreSQL\18\bin\psql.exe" -X -U postgres -d Alojamento -f testes/fase3_roles.sql
+```
+
+`testes/fase3_concorrencia.sql` **não** é um teste automático: substitui a função do
+RN03 por uma versão sem bloqueio, para a experiência com duas sessões descrita em
+`docs/fase3.md`. Depois da experiência, repor tudo com `sql/run_all.sql`.
+
 **Validação anterior realizada em 14/11/2026 numa instância isolada:** PostgreSQL 18.6, recriação completa duas
 vezes e Q01–Q14 executadas, com totais e saldos conferidos. Os dados são fictícios e representam uma fotografia de
 14/11/2026: 4 tipos, 15 quartos, 9 clientes, 4 funcionários, 10 reservas,
@@ -234,10 +250,11 @@ registos nas nove tabelas**. O utilizador confirmou também a criação, o
 povoamento, a vista, Q08–Q14 e os totais/saldos das dez reservas na base local
 `Alojamento`. Nesta revisão documental não foram executados scripts SQL.
 
-As regras que exigem validação entre tabelas ou de transições estão explicitamente
-identificadas em `docs/fase2.md`. Não foram implementados triggers, roles,
-controlo de acesso nem experiências de concorrência ou desempenho. A revisão
-pelo grupo e a criação da tag `v2.0` são passos manuais ainda pendentes.
+As regras que exigem validação entre tabelas ou de transições estão identificadas em
+`docs/fase2.md`. Na Fase 3, as regras do núcleo (RN03, RN04, RN06, RN10 e RN11) passaram
+a ser garantidas por triggers, o controlo de acesso por roles e vistas do auditor, e a
+concorrência do RN03 foi demonstrada com e sem bloqueio (ver `docs/fase3.md`). Ficam por
+concluir, da parte do João, as transações, o desempenho e índices e os triggers das vendas.
 
 ## Ferramentas
 
