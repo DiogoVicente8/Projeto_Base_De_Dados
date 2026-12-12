@@ -1,5 +1,5 @@
--- Triggers das vendas (João): consumos e pagamentos.
--- Criados depois do povoamento (ver run_all.sql), como os do núcleo.
+-- Triggers das vendas (consumos e pagamentos).
+-- Criados depois do povoamento (ver run_all.sql).
 
 -- RN11/RN12: só há consumos em reservas em curso e de serviços ativos.
 -- RN13: sem preço indicado, usa o preço atual do serviço.
@@ -47,3 +47,42 @@ SECURITY DEFINER SET search_path = public;
 CREATE TRIGGER trg_consumo_validar
     BEFORE INSERT ON consumo
     FOR EACH ROW EXECUTE FUNCTION fn_consumo_validar();
+
+
+-- RN14: a data do pagamento não pode estar no futuro.
+-- RN15: o total pago não pode ultrapassar o total da reserva.
+-- FOR UPDATE: bloqueia a reserva para dois pagamentos simultâneos
+-- não passarem os dois a verificação com o mesmo saldo.
+CREATE OR REPLACE FUNCTION fn_pagamento_validar() RETURNS trigger AS $$
+DECLARE
+    v_total NUMERIC(10,2);
+    v_pago  NUMERIC(10,2);
+BEGIN
+    IF NEW.data_hora > LOCALTIMESTAMP THEN
+        RAISE EXCEPTION 'RN14: a data do pagamento (%) não pode estar no futuro', NEW.data_hora;
+    END IF;
+
+    PERFORM 1 FROM reserva WHERE id_reserva = NEW.id_reserva FOR UPDATE;
+    IF NOT FOUND THEN
+        RETURN NEW;   -- reserva inexistente: a FK dá o erro
+    END IF;
+
+    SELECT total INTO v_total
+      FROM v_reserva_total WHERE id_reserva = NEW.id_reserva;
+    SELECT COALESCE(SUM(valor), 0) INTO v_pago
+      FROM pagamento
+     WHERE id_reserva = NEW.id_reserva
+       AND id_pagamento <> NEW.id_pagamento;   -- num UPDATE, não conta o valor antigo
+
+    IF v_pago + NEW.valor > v_total THEN
+        RAISE EXCEPTION 'RN15: o total pago (%) ultrapassa o total da reserva % (%)',
+            v_pago + NEW.valor, NEW.id_reserva, v_total;
+    END IF;
+    RETURN NEW;
+END;
+$$ LANGUAGE plpgsql
+SECURITY DEFINER SET search_path = public;
+
+CREATE TRIGGER trg_pagamento_validar
+    BEFORE INSERT OR UPDATE ON pagamento
+    FOR EACH ROW EXECUTE FUNCTION fn_pagamento_validar();
