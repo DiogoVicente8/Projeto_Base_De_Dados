@@ -23,6 +23,13 @@ BEGIN
             NEW.id_reserva, v_estado;
     END IF;
 
+    -- n_seq calculado antes de verificar o serviço: se o serviço não
+    -- existir, o erro certo é o da FK, e não "n_seq nulo".
+    IF NEW.n_seq IS NULL THEN
+        SELECT COALESCE(MAX(n_seq), 0) + 1 INTO NEW.n_seq
+          FROM consumo WHERE id_reserva = NEW.id_reserva;
+    END IF;
+
     SELECT ativo, preco_unitario INTO v_ativo, v_preco
       FROM servico WHERE id_servico = NEW.id_servico;
     IF NOT FOUND THEN
@@ -34,10 +41,6 @@ BEGIN
 
     IF NEW.preco_unitario IS NULL THEN
         NEW.preco_unitario := v_preco;                       -- RN13
-    END IF;
-    IF NEW.n_seq IS NULL THEN
-        SELECT COALESCE(MAX(n_seq), 0) + 1 INTO NEW.n_seq
-          FROM consumo WHERE id_reserva = NEW.id_reserva;
     END IF;
     RETURN NEW;
 END;
