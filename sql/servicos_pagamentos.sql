@@ -29,6 +29,12 @@ CREATE TABLE pagamento (
         REFERENCES reserva (id_reserva) ON DELETE RESTRICT
 );
 
+-- Índice na FK pagamento.id_reserva (Fase 3, 7.7). O PostgreSQL não indexa
+-- as FK sozinho; esta coluna é usada para somar os pagamentos de uma
+-- reserva (vista v_reserva_total e trigger do RN15). Medição em
+-- testes/fase3_desempenho.sql.
+CREATE INDEX idx_pagamento_reserva ON pagamento (id_reserva);
+
 -- Entidade fraca: a PK do dono (id_reserva) entra na PK, com a chave parcial n_seq.
 -- n_seq não é IDENTITY porque é numerado dentro de cada reserva (1, 2, 3...).
 CREATE TABLE consumo (
