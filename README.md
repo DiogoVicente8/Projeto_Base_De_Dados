@@ -27,7 +27,7 @@ O projeto desenvolve-se em três fases incrementais, todas neste repositório. C
 |---|---|---|---|
 | 1 | Análise e modelação conceptual | `v1.0` | documentação e modelo conceptual concluídos; tag existente `v1.0-e1` |
 | 2 | Projeto lógico e implementação | `v2.0` | requisitos 6.1–6.5 cumpridos; revisão final; tag existente `v2.0-e2` |
-| 3 | Exploração, controlo de acesso e testes | `v3.0` | em curso: triggers do núcleo, roles, vistas do auditor, testes e concorrência concluídos (Diogo); transações, desempenho/índices e triggers das vendas por concluir (João); tag `v3.0` por criar |
+| 3 | Exploração, controlo de acesso e testes | `v3.0` | requisitos 7.1–7.7 concluídos: triggers do núcleo, roles, vistas do auditor e concorrência (Diogo); triggers das vendas, transações, desempenho/índices e revisão Q08–Q14 (João); tag `v3.0` por criar |
 
 ## Modelo conceptual
 
@@ -131,7 +131,7 @@ Notas: no Mermaid o relacionamento `INCLUI` aparece como entidade associativa (n
 ├── docs/
 │   ├── fase1.md
 │   ├── fase2.md                     # mapeamento, normalização, regras e validação
-│   └── fase3.md                     # roles, triggers, testes e concorrência
+│   └── fase3.md                     # consultas, roles, triggers, testes, transações, concorrência e desempenho
 ├── modelos/
 │   ├── modelo_conceptual.drawio     # modelo principal de Chen (draw.io)
 │   ├── modelo_conceptual.png
@@ -140,9 +140,10 @@ Notas: no Mermaid o relacionamento `INCLUI` aparece como entidade associativa (n
 ├── sql/
 │   ├── drop.sql
 │   ├── Table.sql                    # núcleo (Diogo)
-│   ├── servicos_pagamentos.sql      # vendas (João)
+│   ├── servicos_pagamentos.sql      # vendas e índice idx_pagamento_reserva (João)
 │   ├── vistas.sql
 │   ├── triggers.sql                 # triggers do núcleo (Diogo)
+│   ├── triggers_vendas.sql          # triggers das vendas (João)
 │   ├── roles.sql                    # roles e vistas do auditor (Diogo)
 │   ├── run_all.sql                  # recriação e povoamento numa transação
 │   └── consultas.sql                # Q01–Q14 (Q01–Q07 Diogo; Q08–Q14 João)
@@ -152,6 +153,9 @@ Notas: no Mermaid o relacionamento `INCLUI` aparece como entidade associativa (n
 └── testes/                          # Fase 3
     ├── fase3_triggers.sql           # T01–T14
     ├── fase3_roles.sql              # R01–R10
+    ├── fase3_triggers_vendas.sql    # V01–V10
+    ├── fase3_restricoes_vendas.sql  # C01–C15
+    ├── fase3_desempenho.sql         # índice em pagamento(id_reserva): antes e depois
     └── fase3_concorrencia.sql       # RN03 sem bloqueio (só para a experiência)
 ```
 
@@ -167,7 +171,7 @@ Notas: no Mermaid o relacionamento `INCLUI` aparece como entidade associativa (n
   - Rastreabilidade
 
 - **Fase 2:** [`docs/fase2.md`](docs/fase2.md), com a auditoria dos requisitos 6.1–6.5 e as limitações previstas para a Fase 3.
-- **Fase 3:** [`docs/fase3.md`](docs/fase3.md), com roles e vistas do auditor, triggers do núcleo, testes de integridade e a experiência de concorrência.
+- **Fase 3:** [`docs/fase3.md`](docs/fase3.md), com a revisão das consultas, roles e vistas do auditor, triggers do núcleo e das vendas, testes de integridade e as experiências de transações, concorrência e desempenho.
 - **Modelo relacional:** [`modelos/modelo_relacional.md`](modelos/modelo_relacional.md).
 
 A entrega da Fase 2 corresponde às secções 6.1–6.5 do enunciado: modelo
@@ -206,12 +210,16 @@ Recriar as tabelas do projeto e carregar todos os dados:
 
 1. `sql/drop.sql` — remove as tabelas anteriores, a vista dependente, as identidades e as roles.
 2. `sql/Table.sql` — cria as seis tabelas do núcleo.
-3. `sql/servicos_pagamentos.sql` — cria as três tabelas de vendas.
+3. `sql/servicos_pagamentos.sql` — cria as três tabelas de vendas e o índice `idx_pagamento_reserva`.
 4. `sql/vistas.sql` — cria `v_reserva_total`.
 5. `dados/povoamento_nucleo.sql` — tipos, quartos, clientes, funcionários e reservas.
 6. `dados/povoamento_servicos.sql` — serviços, consumos e pagamentos.
 7. `sql/triggers.sql` — triggers do núcleo (RN03, RN04, RN06, RN10, RN11), criados **depois** dos dados.
-8. `sql/roles.sql` — roles `rececionista`, `gestor` e `auditor`, vistas do auditor e privilégios.
+8. `sql/triggers_vendas.sql` — triggers das vendas (RN11/RN12, RN13, `n_seq` automático, RN14, RN15), também depois dos dados.
+9. `sql/roles.sql` — roles `rececionista`, `gestor` e `auditor`, vistas do auditor e privilégios.
+
+O script começa com `\encoding UTF8`, para que as mensagens dos triggers fiquem
+com os acentos corretos quando é corrido em Windows.
 
 Pode repetir-se o comando de recriação: os IDs voltam ao início e os dados
 ficam iguais. Se ocorrer um erro, a transação não é confirmada. Não repetir
@@ -236,6 +244,16 @@ termina em `ROLLBACK` e imprime uma linha `OK` ou `FALHOU` por teste:
 ```powershell
 & "C:\Program Files\PostgreSQL\18\bin\psql.exe" -X -U postgres -d Alojamento -f testes/fase3_triggers.sql
 & "C:\Program Files\PostgreSQL\18\bin\psql.exe" -X -U postgres -d Alojamento -f testes/fase3_roles.sql
+& "C:\Program Files\PostgreSQL\18\bin\psql.exe" -X -U postgres -d Alojamento -f testes/fase3_triggers_vendas.sql
+& "C:\Program Files\PostgreSQL\18\bin\psql.exe" -X -U postgres -d Alojamento -f testes/fase3_restricoes_vendas.sql
+```
+
+Medir o efeito do índice em `pagamento(id_reserva)`: gera 100 000 reservas e
+400 000 pagamentos sintéticos e mostra os planos com `EXPLAIN ANALYZE` antes e
+depois do índice. Também termina em `ROLLBACK`:
+
+```powershell
+& "C:\Program Files\PostgreSQL\18\bin\psql.exe" -X -U postgres -d Alojamento -f testes/fase3_desempenho.sql
 ```
 
 `testes/fase3_concorrencia.sql` **não** é um teste automático: substitui a função do
@@ -253,8 +271,14 @@ povoamento, a vista, Q08–Q14 e os totais/saldos das dez reservas na base local
 As regras que exigem validação entre tabelas ou de transições estão identificadas em
 `docs/fase2.md`. Na Fase 3, as regras do núcleo (RN03, RN04, RN06, RN10 e RN11) passaram
 a ser garantidas por triggers, o controlo de acesso por roles e vistas do auditor, e a
-concorrência do RN03 foi demonstrada com e sem bloqueio (ver `docs/fase3.md`). Ficam por
-concluir, da parte do João, as transações, o desempenho e índices e os triggers das vendas.
+concorrência do RN03 foi demonstrada com e sem bloqueio (ver `docs/fase3.md`). As regras
+das vendas (RN11/RN12, RN13, RN14 e RN15) passaram também a ser garantidas por triggers;
+o check-out foi demonstrado como transação atómica e o índice em `pagamento(id_reserva)`
+foi medido com dados sintéticos e incluído no esquema.
+
+**Validação da Fase 3 (23/12/2026, PostgreSQL 18.6, Windows):** recriação com
+`run_all.sql` e testes T01–T14, V01–V10 e C01–C15 executados, todos com `OK`
+(39 de 39). Os testes R01–R10 foram validados pelo Diogo.
 
 ## Ferramentas
 
