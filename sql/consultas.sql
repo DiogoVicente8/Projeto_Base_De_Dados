@@ -1,4 +1,3 @@
-
 -- Q01. Quartos livres entre duas datas e respetivo tipo.
 -- Intervalos [entrada, saída): uma saída no dia da nova entrada não bloqueia.
 WITH parametros AS (
@@ -150,17 +149,18 @@ GROUP BY cl.id_cliente, cl.nome
 ORDER BY total_gasto DESC, cl.nome;
 
 -- Q10. Que clientes nunca consumiram nenhum serviço?
+-- Clientes cujo número de consumos, em todas as reservas, é 0.
+-- LEFT JOIN para manter quem não tem reservas nem consumos (conta 0);
+-- o filtro é sobre a contagem do grupo, por isso é HAVING e não WHERE.
 SELECT
     cl.id_cliente,
     cl.nome,
-    (SELECT COUNT(*) FROM reserva r WHERE r.id_cliente = cl.id_cliente) AS n_reservas
+    COUNT(DISTINCT r.id_reserva) AS n_reservas
 FROM cliente cl
-WHERE NOT EXISTS (
-    SELECT 1
-    FROM reserva r
-    JOIN consumo c ON c.id_reserva = r.id_reserva
-    WHERE r.id_cliente = cl.id_cliente
-)
+LEFT JOIN reserva r ON r.id_cliente = cl.id_cliente
+LEFT JOIN consumo c ON c.id_reserva = r.id_reserva
+GROUP BY cl.id_cliente, cl.nome
+HAVING COUNT(c.n_seq) = 0
 ORDER BY cl.nome;
 
 -- Q11. Que quartos nunca foram reservados no último ano (últimos 12 meses)?
