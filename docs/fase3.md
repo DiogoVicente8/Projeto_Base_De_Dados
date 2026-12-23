@@ -4,12 +4,13 @@
 
 1. [Divisão do trabalho](#1-divisão-do-trabalho)
 2. [Ordem de execução e dependências](#2-ordem-de-execução-e-dependências)
-3. [7.1 Consultas Q01–Q07 (revisão)](#3-71-consultas-q01q07-revisão)
+3. [7.1 Consultas (revisão)](#3-71-consultas-revisão)
 4. [7.2 Roles e vista do auditor](#4-72-roles-e-vista-do-auditor)
-5. [7.3 Triggers do núcleo](#5-73-triggers-do-núcleo)
+5. [7.3 Triggers](#5-73-triggers)
 6. [7.4 Testes de integridade](#6-74-testes-de-integridade)
-7. [7.6 Concorrência](#7-76-concorrência)
-8. [Partes do João](#8-partes-do-joão)
+7. [7.5 Transações](#7-75-transações)
+8. [7.6 Concorrência](#8-76-concorrência)
+9. [7.7 Desempenho e índices](#9-77-desempenho-e-índices)
 
 ---
 
@@ -38,15 +39,18 @@ legítimos. Ordem no `run_all.sql`:
 1. `drop.sql`
 2. `Table.sql`, `servicos_pagamentos.sql`, `vistas.sql`
 3. `povoamento_nucleo.sql`, `povoamento_servicos.sql`
-4. `triggers.sql`, `roles.sql`
+4. `triggers.sql`, `triggers_vendas.sql`, `roles.sql`
 
-Ficheiros usados: `sql/triggers.sql`, `sql/roles.sql`,
-`testes/fase3_triggers.sql`, `testes/fase3_roles.sql` e
-`testes/fase3_concorrencia.sql`.
-
+Ficheiros usados: `sql/triggers.sql`, `sql/triggers_vendas.sql`,
+`sql/roles.sql`, `testes/fase3_triggers.sql`,
+`testes/fase3_triggers_vendas.sql`, `testes/fase3_restricoes_vendas.sql`,
+`testes/fase3_roles.sql`, `testes/fase3_concorrencia.sql` e
+`testes/fase3_desempenho.sql`.
 ---
 
-## 3. 7.1 Consultas Q01–Q07 (revisão)
+## 3. 7.1 Consultas (revisão)
+
+### 3.1 Q01–Q07 (revisão)
 
 Ficheiro: `sql/consultas.sql` (Q01–Q07).
 
@@ -71,6 +75,38 @@ Ficheiro: `sql/consultas.sql` (Q01–Q07).
 **Resultado da revisão:** Q01–Q07 mantêm-se. Os filtros de estado são
 consistentes com os objetivos descritos; não se acrescenta `HAVING`. A revisão
 foi feita por leitura do SQL, sem execução das consultas.
+
+### 3.2 Q08–Q14 (revisão)
+
+Ficheiro: `sql/consultas.sql` (Q08–Q14). As interpretações de cada pergunta
+estão em `docs/fase2.md` (parte do João, secção 6). Ao contrário da revisão
+das Q01–Q07, as Q08–Q14 foram **executadas** sobre a base de dados criada
+pelo `run_all.sql` (PostgreSQL 18.6, 23/12/2026).
+
+| Id | Resultado observado | Coerente com os dados |
+|---|---|---|
+| Q08 | 7 serviços; pequeno-almoço em 1.º (14 unidades, 116,00 €); aluguer de bicicleta com 0 (graças ao `LEFT JOIN`) | sim |
+| Q09 | 6 clientes; 1.º Bruno Costa (915,00 €); só reservas em curso ou concluídas | sim |
+| Q10 | Carla Martins, Eva Sousa, Fátima Rocha e Inês Lopes (esta sem reservas) | sim |
+| Q11 | 9 quartos, incluindo o 105 (em manutenção); depende de `CURRENT_DATE` | sim |
+| Q12 | 7 meses, de 2025-10 a 2026-11, uma coluna por método de pagamento | sim |
+| Q13 | 7 meses de criação; 2026-05 com 33,3 % e 2026-11 com 50,0 % | sim |
+| Q14 | 4 funcionários; Marta Almeida em 1.º (5 reservas); Tiago Melo com 0 | sim |
+
+- **Q10 reescrita com `HAVING`.** "Clientes que nunca consumiram" é o mesmo
+  que "clientes cujo número de consumos é 0": juntam-se clientes, reservas e
+  consumos com `LEFT JOIN` (para manter quem tem 0), agrupa-se por cliente e
+  filtra-se com `HAVING COUNT(c.n_seq) = 0`. O filtro é sobre a contagem do
+  grupo, por isso tem de ser `HAVING` e não `WHERE`. A versão anterior, com
+  `NOT EXISTS`, dava exatamente o mesmo resultado; o `NOT EXISTS` continua a
+  ser usado na Q11.
+- **Restantes consultas:** não ganham com `HAVING`. Q08, Q12, Q13 e Q14
+  mostram todos os grupos, incluindo os de valor zero; Q09 já filtra as
+  linhas (estado da reserva) antes de agrupar; Q11 não agrega.
+
+**Resultado da revisão:** Q08–Q14 mantêm-se, com a Q10 reescrita com
+`GROUP BY … HAVING`. Com esta alteração, as consultas do projeto usam
+`HAVING` e `NOT EXISTS` onde cada um é natural.
 
 ---
 
@@ -120,10 +156,9 @@ numa transação terminada em `ROLLBACK`.
 **Resultado:** R01–R10 comportam-se como esperado (10 de 10). O R01 só passa
 porque as funções do RN03 usam `SECURITY DEFINER` (secção 5.1): sem isso, a
 rececionista não conseguiria criar reservas.
-
 ---
 
-## 5. 7.3 Triggers do núcleo
+## 5. 7.3 Triggers
 
 Princípio: uma regra que envolve mais de uma tabela não cabe num `CHECK`, e o
 trigger tem de cobrir **também** as alterações nas tabelas relacionadas, não só a
@@ -145,7 +180,7 @@ tabela filha (limite já identificado na Fase 2).
   (`SELECT ... FROM quarto WHERE numero = ... FOR UPDATE`; no trigger de `reserva`,
   todos os quartos da reserva, por ordem crescente de `numero`, para evitar
   deadlocks). Sem este bloqueio, duas sessões simultâneas passariam ambas na
-  verificação (ver secção 7).
+  verificação (ver secção 8).
 - As funções dos dois triggers RN03 usam `SECURITY DEFINER`: a verificação e o
   bloqueio correm com as permissões do dono da função. O `FOR UPDATE` exige
   permissão de `UPDATE` em `quarto`, que a rececionista não deve ter. O
@@ -192,7 +227,68 @@ tabela filha (limite já identificado na Fase 2).
   quarto da reserva já tem `data_checkin_real`.
 - A parte dos **consumos** (RN11/RN12) é do João.
 
-### 5.6 Cobertura
+### 5.6 Triggers das vendas
+
+Ficheiro: `sql/triggers_vendas.sql`. Tal como os do núcleo, os triggers são
+criados **depois** do povoamento: o `run_all.sql` inclui
+`triggers_vendas.sql` logo a seguir a `triggers.sql`, antes de `roles.sql`.
+O `run_all.sql` passou também a começar com `\encoding UTF8`, para que as
+mensagens dos triggers fiquem com os acentos corretos quando o script é
+corrido em Windows.
+
+#### 5.6.1 Consumos — `trg_consumo_validar`
+
+`BEFORE INSERT ON consumo`, função `fn_consumo_validar`:
+
+| Regra | O que faz |
+|---|---|
+| RN11/RN12 | Rejeita o consumo se a reserva não estiver `em_curso` (cobre canceladas, confirmadas e concluídas) |
+| RN12 | Rejeita o consumo se o serviço estiver inativo (`servico.ativo = FALSE`) |
+| RN13 | Sem preço indicado, copia o preço atual do serviço para `consumo.preco_unitario` |
+| `n_seq` automático | Sem número indicado, usa `MAX(n_seq) + 1` dentro da reserva |
+
+- **Bloqueio:** a função lê a reserva com `FOR UPDATE`. Dois consumos da
+  mesma reserva registados ao mesmo tempo ficam em fila e não recebem o
+  mesmo `n_seq`.
+- **`n_seq` antes do serviço:** o `n_seq` é calculado antes de verificar o
+  serviço. Se o serviço não existir, a função devolve a linha sem erro próprio
+  e quem rejeita é a FK (`fk_consumo_servico`). Na primeira versão o `n_seq`
+  vinha depois, e o teste C06 mostrou que o erro devolvido era "`n_seq` nulo"
+  em vez da FK; a ordem foi corrigida.
+- Reserva ou serviço inexistentes não dão erro no trigger: ficam para as FK.
+
+#### 5.6.2 Pagamentos — `trg_pagamento_validar`
+
+`BEFORE INSERT OR UPDATE ON pagamento`, função `fn_pagamento_validar`:
+
+| Regra | O que faz |
+|---|---|
+| RN14 | Rejeita pagamentos com `data_hora` posterior a `LOCALTIMESTAMP` |
+| RN15 | Rejeita se o total pago (pagamentos já registados + este) ultrapassar o `total` de `v_reserva_total` |
+
+- **RN14 em trigger e não em `CHECK`:** a condição depende da hora atual, que
+  muda; o PostgreSQL desaconselha `CHECK` com funções não imutáveis.
+- **RN15 em trigger:** a regra soma linhas de várias tabelas (quartos,
+  consumos e pagamentos), o que um `CHECK` não consegue.
+- **`UPDATE`:** a soma exclui a própria linha (`id_pagamento <> NEW.id_pagamento`),
+  para não contar o valor antigo.
+- **Bloqueio:** a reserva é lida com `FOR UPDATE`. Dois pagamentos simultâneos
+  da mesma reserva não passam ambos a verificação com o mesmo saldo (o mesmo
+  problema da secção 8, aplicado aos pagamentos).
+
+As duas funções usam `SECURITY DEFINER` com `search_path = public`, como as
+do RN03 (secção 5.1): o `FOR UPDATE` exige permissões que a rececionista não deve ter.
+
+#### 5.6.3 Limitações conhecidas
+
+- O RN15 só é verificado quando se insere ou altera um pagamento. Reduzir o
+  total de uma reserva já paga (por exemplo, apagar um consumo ou baixar um
+  `preco_noite`) não é revalidado.
+- O trigger dos consumos só cobre `INSERT`. A rececionista não tem `UPDATE`
+  em `consumo` (secção 4.1), por isso alterações a consumos ficam reservadas
+  ao dono da base de dados.
+
+### 5.7 Cobertura
 
 | Regra | Mecanismo na Fase 3 | Estado |
 |---|---|---|
@@ -201,10 +297,17 @@ tabela filha (limite já identificado na Fase 2).
 | RN06 | trigger em `reserva_quarto` | feito |
 | RN10 | trigger em `reserva_quarto` | feito |
 | RN11 (núcleo) | trigger em `reserva` | feito |
+| RN11/RN12 (consumos) | trigger em `consumo` | feito |
+| RN13 | trigger em `consumo` (preço por omissão) | feito |
+| RN14 | trigger em `pagamento` | feito |
+| RN15 | trigger em `pagamento` | feito |
+| `n_seq` automático | trigger em `consumo` | feito |
 
 ---
 
 ## 6. 7.4 Testes de integridade
+
+### 6.1 Triggers do núcleo
 
 Ficheiro: `testes/fase3_triggers.sql`. Cada teste corre numa transação
 terminada em `ROLLBACK`, para não alterar os dados de referência. Os casos
@@ -231,9 +334,122 @@ rejeitados usam `DO $$ ... EXCEPTION ... $$` para registar a mensagem.
 rejeitado devolve a mensagem da regra correspondente (`RN03`, `RN04`, `RN06`,
 `RN10` ou `RN11`).
 
+Os testes das vendas estão em dois ficheiros, no mesmo formato dos do
+núcleo: tudo corre numa transação terminada em `ROLLBACK` e cada teste
+escreve `OK` ou `FALHOU`.
+
+### 6.2 Triggers das vendas — `testes/fase3_triggers_vendas.sql`
+
+| Id | Regra | Caso | Esperado |
+|---|---|---|---|
+| V01 | RN13, `n_seq` | Consumo sem preço nem `n_seq` na reserva 4 | aceite, preço 8,50 e `n_seq` seguinte |
+| V02 | RN12 | Consumo em reserva `concluida` | rejeitado |
+| V03 | RN11 | Consumo em reserva `cancelada` | rejeitado |
+| V04 | RN12 | Consumo em reserva só `confirmada` | rejeitado |
+| V05 | RN12 | Consumo de serviço inativo | rejeitado |
+| V06 | RN13 | Mudar o preço de um serviço | consumos antigos mantêm o preço |
+| V07 | RN14 | Pagamento com data no futuro | rejeitado |
+| V08 | RN15 | Pagamento 1 cêntimo acima do saldo | rejeitado |
+| V09 | RN15 | Pagamento igual ao saldo (caso limite) | aceite, saldo 0 |
+| V10 | RN15 | Alterar um pagamento para valor acima do total | rejeitado |
+
+V08 e V09 calculam o saldo a partir da vista em vez de usarem um valor fixo,
+para não dependerem do consumo acrescentado no V01.
+
+**Resultado:** V01–V10 comportam-se como esperado (10 de 10).
+
+### 6.3 Restrições declarativas das vendas — `testes/fase3_restricoes_vendas.sql`
+
+Revisão dos testes da Fase 2, agora com os triggers ativos.
+
+| Id | Mecanismo | Caso | Esperado |
+|---|---|---|---|
+| C01 | — | Consumo válido com `n_seq` e preço indicados | aceite |
+| C02 | PK | `n_seq` repetido na mesma reserva | rejeitado (`pk_consumo`) |
+| C03 | PK | Mesmo `n_seq` noutra reserva | aceite (chave parcial) |
+| C04 | CHECK | Quantidade 0 | rejeitado (`ck_consumo_quantidade`) |
+| C05 | FK | Consumo de reserva inexistente | rejeitado (`fk_consumo_reserva`) |
+| C06 | FK | Consumo de serviço inexistente | rejeitado (`fk_consumo_servico`) |
+| C07 | UNIQUE | Serviço com nome repetido | rejeitado (`uq_servico_nome`) |
+| C08 | CHECK | Serviço com preço 0 | rejeitado (`ck_servico_preco`) |
+| C09 | FK | Apagar serviço com consumos | rejeitado (`fk_consumo_servico`) |
+| C10 | — | Pagamento válido | aceite |
+| C11 | CHECK | Pagamento negativo | rejeitado (`ck_pagamento_valor`) |
+| C12 | CHECK | Método `paypal` | rejeitado (`ck_pagamento_metodo`) |
+| C13 | NOT NULL | Pagamento sem reserva | rejeitado |
+| C14 | FK | Apagar reserva com pagamentos | rejeitado (`fk_pagamento_reserva`) |
+| C15 | Vista (RN16) | Total da reserva 2 | 915,00 € |
+
+No C03 a reserva 5 passa primeiro a `em_curso`, porque o trigger dos
+consumos só aceita consumos em reservas em curso.
+
+**Resultado:** C01–C15 comportam-se como esperado (15 de 15).
+
+### 6.4 Como correr
+
+```
+psql -U postgres -d Alojamento -f sql/run_all.sql
+psql -U postgres -d Alojamento -f testes/fase3_triggers_vendas.sql
+psql -U postgres -d Alojamento -f testes/fase3_restricoes_vendas.sql
+psql -U postgres -d Alojamento -f testes/fase3_triggers.sql
+psql -U postgres -d Alojamento -f testes/fase3_roles.sql
+psql -U postgres -d Alojamento -f testes/fase3_desempenho.sql
+```
+
 ---
 
-## 7. 7.6 Concorrência
+## 7. 7.5 Transações
+
+### 7.5.1 Problema
+
+Fazer o check-out de uma reserva são três operações: registar a hora de
+saída em `reserva_quarto`, passar a reserva a `concluida` e registar o
+pagamento final. Se a última falhar (por exemplo, o RN15 recusa um
+pagamento acima do total), as anteriores não podem ficar gravadas, senão a
+reserva fica fechada sem estar paga.
+
+### 7.5.2 Cenário
+
+Experiência em PostgreSQL 18.6, numa sessão `psql`, sobre a reserva 4
+(estado inicial: `em_curso`, sem hora de saída, total 383,50 €, pago
+100,00 €, saldo 283,50 €). A base de dados foi reposta com `run_all.sql`
+antes das experiências 1 e 2.
+
+```sql
+UPDATE reserva_quarto SET data_checkout_real = LOCALTIMESTAMP WHERE id_reserva = 4;
+UPDATE reserva SET estado = 'concluida' WHERE id_reserva = 4;
+INSERT INTO pagamento (valor, metodo, id_reserva) VALUES (300.00, 'cartao', 4);
+```
+
+| Experiência | Como corre | Pagamento | Esperado |
+|---|---|---|---|
+| 1 | Sem transação (cada comando confirmado sozinho) | 300,00 € (acima do saldo) | Os dois `UPDATE` ficam gravados; o `INSERT` falha |
+| 2 | Dentro de `BEGIN … ROLLBACK` | 300,00 € (acima do saldo) | Nada fica gravado |
+| 3 | Dentro de `BEGIN … COMMIT` | 283,50 € (o saldo exato) | As três operações ficam gravadas |
+
+### 7.5.3 Resultado
+
+| | Experiência 1 | Experiência 2 | Experiência 3 |
+|---|---|---|---|
+| `UPDATE`s | `UPDATE 1` e `UPDATE 1` | `UPDATE 1` e `UPDATE 1` | `UPDATE 1` e `UPDATE 1` |
+| `INSERT` do pagamento | `ERROR: RN15` | `ERROR: RN15`; o comando seguinte dá `current transaction is aborted` | `INSERT 0 1` |
+| Fim | (nada) | `ROLLBACK` | `COMMIT` |
+| Estado da reserva 4 | `concluida`, saída registada | `em_curso`, sem saída | `concluida`, saída registada |
+| Total pago / saldo | 100,00 € / 283,50 € | 100,00 € / 283,50 € | 383,50 € / 0,00 € |
+
+Na experiência 1, cada comando foi confirmado sozinho (*autocommit*): a
+reserva ficou concluída e com o cliente fora do quarto, mas sem o pagamento
+final, num estado inconsistente. Na experiência 2, depois do erro o
+PostgreSQL recusou mais comandos na mesma transação, e o `ROLLBACK` desfez
+também os dois `UPDATE` que tinham sido aceites. Na experiência 3, as três
+operações foram confirmadas juntas.
+
+**Conclusão:** o check-out tem de ser uma transação. É a atomicidade que
+garante que, se uma das operações falhar, nenhuma fica gravada.
+
+---
+
+## 8. 7.6 Concorrência
 
 ### 7.6.1 Problema
 
@@ -274,16 +490,59 @@ simultâneas; um `SELECT` sozinho não chega.
 
 ---
 
-## 8. Partes do João
+## 9. 7.7 Desempenho e índices
 
-### 7.5 Transações
+Ficheiro: `testes/fase3_desempenho.sql`.
 
-**Por preencher (João).**
+### 7.7.1 Problema
 
-### 7.7 Desempenho e índices
+O PostgreSQL cria índices para as chaves primárias e `UNIQUE`, mas **não**
+para as chaves estrangeiras. A coluna `pagamento.id_reserva` é usada para
+somar os pagamentos de uma reserva em dois sítios: na vista
+`v_reserva_total` (saldo) e no trigger do RN15, que faz essa soma a cada
+pagamento registado (secção 5.6.2). Sem índice, encontrar os pagamentos de
+uma reserva obriga a ler a tabela inteira (*Seq Scan*).
 
-**Por preencher (João).**
+Em `consumo` o problema não existe: a chave primária `(id_reserva, n_seq)`
+começa por `id_reserva`, e o seu índice já serve para procurar por reserva.
 
-### Triggers de vendas e respetivos testes
+### 7.7.2 Cenário
 
-RN15, RN11/RN12 nos consumos, RN14 e `n_seq` automático: **por preencher (João).**
+- **Dados sintéticos:** 100 000 reservas (marcadas com
+  `observacoes = 'sintetica'`) e 400 000 pagamentos (4 por reserva), gerados
+  com `generate_series`. O trigger do RN15 é desligado só durante a carga,
+  porque as reservas sintéticas não têm quartos (total 0).
+- **Medições** sobre uma reserva sintética do meio, com
+  `EXPLAIN (ANALYZE)`, antes e depois de
+  `CREATE INDEX idx_pagamento_reserva ON pagamento (id_reserva)`:
+  - **M1:** total pago de uma reserva (a soma que o trigger do RN15 faz);
+  - **M2:** saldo de uma reserva pela vista `v_reserva_total`;
+  - **M3:** registar um pagamento na reserva 4 (o trigger do RN15 corre).
+- Tudo corre numa transação terminada em `ROLLBACK`: os dados sintéticos
+  não ficam gravados.
+
+### 7.7.3 Resultado
+
+PostgreSQL 18.6, Windows, 22/12/2026. Os tempos absolutos dependem da
+máquina; o que interessa é a ordem de grandeza e o plano usado.
+
+| Medição | Sem índice | Com índice | Ganho |
+|---|---|---|---|
+| M1: total pago de uma reserva | 59,78 ms (*Parallel Seq Scan*) | 0,105 ms (*Index Scan*) | ~570× |
+| M2: saldo pela vista | 205,62 ms (*Parallel Seq Scan* em `pagamento`) | 0,161 ms (*Index Scan*) | ~1 280× |
+| M3: registar um pagamento (trigger RN15) | 219,92 ms | 2,17 ms | ~100× |
+
+Sem índice, o PostgreSQL lê os 400 000 pagamentos para encontrar os 4 da
+reserva pedida. Com índice, vai diretamente a eles. A M3 mostra que o
+índice não acelera só consultas: sem ele, **cada pagamento** demorava um
+quinto de segundo, porque o trigger do RN15 tinha de percorrer a tabela
+inteira.
+
+**Custo do índice:** ocupa espaço e torna um pouco mais lentos os `INSERT`
+e `UPDATE` em `pagamento`, porque também tem de ser atualizado. Como os
+pagamentos são procurados por reserva muito mais vezes do que são
+escritos, o ganho compensa.
+
+**Conclusão:** o índice `idx_pagamento_reserva` passou a fazer parte do
+esquema (`sql/servicos_pagamentos.sql`). No script de desempenho, é apagado
+no início da transação para medir o "antes", e o `ROLLBACK` repõe-no.

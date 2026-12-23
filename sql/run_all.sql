@@ -3,6 +3,7 @@
 -- ON_ERROR_STOP e a transação impedem uma recriação parcialmente aplicada.
 
 \set ON_ERROR_STOP on
+\encoding UTF8
 
 BEGIN;
 
@@ -25,6 +26,7 @@ BEGIN;
 
 \echo '== 6. Triggers'
 \ir triggers.sql
+\ir triggers_vendas.sql
 
 \echo '== 7. Roles'
 \ir roles.sql
