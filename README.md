@@ -27,7 +27,7 @@ O projeto desenvolve-se em três fases incrementais, todas neste repositório. C
 |---|---|---|---|
 | 1 | Análise e modelação conceptual | `v1.0` | documentação e modelo conceptual concluídos; tag existente `v1.0-e1` |
 | 2 | Projeto lógico e implementação | `v2.0` | requisitos 6.1–6.5 cumpridos; revisão final; tag existente `v2.0-e2` |
-| 3 | Exploração, controlo de acesso e testes | `v3.0` | requisitos 7.1–7.7 concluídos: triggers do núcleo, roles, vistas do auditor e concorrência (Diogo); triggers das vendas, transações, desempenho/índices e revisão Q08–Q14 (João); tag `v3.0` por criar |
+| 3 | Exploração, controlo de acesso e testes | `v3.0` | requisitos 7.1–7.7 concluídos: triggers do núcleo, roles, vistas do auditor e concorrência (Diogo); triggers das vendas, transações, desempenho/índices e revisão Q08–Q14 (João); tag `v3.0` |
 
 ## Modelo conceptual
 
