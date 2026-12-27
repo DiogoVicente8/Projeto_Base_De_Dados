@@ -11,10 +11,18 @@
 -- 1. Criar as roles
 -- NOLOGIN = servem só de grupo de permissões (ninguém se liga com elas,
 -- e assim não há palavras-passe guardadas no repositório).
+-- Só são criadas se ainda não existirem: as roles são globais ao
+-- servidor PostgreSQL e podem já existir por outra base de dados.
 -- ---------------------------------------------------------------------
-CREATE ROLE rececionista NOLOGIN;
-CREATE ROLE gestor       NOLOGIN;
-CREATE ROLE auditor      NOLOGIN;
+DO $$
+DECLARE r TEXT;
+BEGIN
+    FOREACH r IN ARRAY ARRAY['rececionista', 'gestor', 'auditor'] LOOP
+        IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = r) THEN
+            EXECUTE format('CREATE ROLE %I NOLOGIN', r);
+        END IF;
+    END LOOP;
+END $$;
 
 
 -- ---------------------------------------------------------------------

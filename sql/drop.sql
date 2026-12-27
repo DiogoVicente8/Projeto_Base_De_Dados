@@ -19,7 +19,6 @@ BEGIN
     FOREACH r IN ARRAY ARRAY['rececionista', 'gestor', 'auditor'] LOOP
         IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = r) THEN
             EXECUTE format('DROP OWNED BY %I', r);
-            EXECUTE format('DROP ROLE %I', r);
         END IF;
     END LOOP;
 END $$;

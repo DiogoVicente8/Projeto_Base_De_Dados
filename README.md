@@ -138,7 +138,7 @@ Notas: no Mermaid o relacionamento `INCLUI` aparece como entidade associativa (n
 │   ├── modelo_conceptual_mermaid.md
 │   └── modelo_relacional.md         # nove tabelas e catálogo dos domínios
 ├── sql/
-│   ├── drop.sql
+│   ├── drop.sql                     # apaga as tabelas e os privilégios das roles (não apaga as roles)
 │   ├── Table.sql                    # núcleo (Diogo)
 │   ├── servicos_pagamentos.sql      # vendas e índice idx_pagamento_reserva (João)
 │   ├── vistas.sql
@@ -189,9 +189,10 @@ os scripts com comandos `\ir` e `\set` devem ser executados em `psql`,
 não diretamente no Query Tool do pgAdmin.
 
 Executar os comandos seguintes **na raiz do repositório**. Usar um utilizador
-com permissões para criar a base e os objetos. Adaptar `-U postgres` à instalação;
-se necessário, acrescentar `-h localhost -p 5432`. A palavra-passe é solicitada
-pelo cliente, não fica guardada nos scripts.
+com permissões para criar a base, os objetos e as roles (por exemplo `postgres`).
+Adaptar `-U postgres` à instalação; se necessário, acrescentar
+`-h localhost -p 5432`. A palavra-passe é solicitada pelo cliente, não fica
+guardada nos scripts.
 
 A base de dados **`Alojamento` deve existir antes da execução**. Criá-la uma
 única vez, se ainda não existir:
@@ -208,7 +209,7 @@ Recriar as tabelas do projeto e carregar todos os dados:
 
 `run_all.sql` executa, por esta ordem, numa transação com `ON_ERROR_STOP`:
 
-1. `sql/drop.sql` — remove as tabelas anteriores, a vista dependente, as identidades e as roles.
+1. `sql/drop.sql` — remove as tabelas anteriores (e as vistas e triggers que dependem delas) e retira os privilégios das roles nesta base de dados (`DROP OWNED BY`). As roles **não** são apagadas.
 2. `sql/Table.sql` — cria as seis tabelas do núcleo.
 3. `sql/servicos_pagamentos.sql` — cria as três tabelas de vendas e o índice `idx_pagamento_reserva`.
 4. `sql/vistas.sql` — cria `v_reserva_total`.
@@ -216,10 +217,27 @@ Recriar as tabelas do projeto e carregar todos os dados:
 6. `dados/povoamento_servicos.sql` — serviços, consumos e pagamentos.
 7. `sql/triggers.sql` — triggers do núcleo (RN03, RN04, RN06, RN10, RN11), criados **depois** dos dados.
 8. `sql/triggers_vendas.sql` — triggers das vendas (RN11/RN12, RN13, `n_seq` automático, RN14, RN15), também depois dos dados.
-9. `sql/roles.sql` — roles `rececionista`, `gestor` e `auditor`, vistas do auditor e privilégios.
+9. `sql/roles.sql` — cria as roles `rececionista`, `gestor` e `auditor` **só se ainda não existirem**, as vistas do auditor e os privilégios.
 
-O script começa com `\encoding UTF8`, para que as mensagens dos triggers fiquem
-com os acentos corretos quando é corrido em Windows.
+**Roles.** As roles (`rececionista`, `gestor`, `auditor`) são globais ao servidor
+PostgreSQL, não pertencem a uma base de dados. Por isso o `run_all.sql` não as
+apaga: cria-as se não existirem e, em cada recriação, volta a atribuir-lhes os
+privilégios. Assim, o script funciona mesmo que outra base de dados do mesmo
+servidor use roles com estes nomes. O utilizador que corre o script precisa de
+permissão para criar roles.
+
+O script começa com `\encoding UTF8`, para que os dados e as mensagens dos
+triggers fiquem com os acentos corretos quando é corrido em Windows.
+
+**Windows (acentos).** Os dados ficam sempre gravados em UTF-8, mas a consola do
+Windows pode mostrar os acentos estragados (por exemplo `GarcÃ­a`). Não afeta a
+base de dados. Para ver o texto certo, correr antes, no PowerShell:
+
+```powershell
+chcp 65001
+[Console]::OutputEncoding = [System.Text.Encoding]::UTF8
+$env:PGCLIENTENCODING = "UTF8"
+```
 
 Pode repetir-se o comando de recriação: os IDs voltam ao início e os dados
 ficam iguais. Se ocorrer um erro, a transação não é confirmada. Não repetir
@@ -266,7 +284,7 @@ vezes e Q01–Q14 executadas, com totais e saldos conferidos. Os dados são fict
 11 associações reserva/quarto, 7 serviços, 13 consumos e 8 pagamentos: **81
 registos nas nove tabelas**. O utilizador confirmou também a criação, o
 povoamento, a vista, Q08–Q14 e os totais/saldos das dez reservas na base local
-`Alojamento`. Nesta revisão documental não foram executados scripts SQL.
+`Alojamento`.
 
 As regras que exigem validação entre tabelas ou de transições estão identificadas em
 `docs/fase2.md`. Na Fase 3, as regras do núcleo (RN03, RN04, RN06, RN10 e RN11) passaram
@@ -279,6 +297,10 @@ foi medido com dados sintéticos e incluído no esquema.
 **Validação da Fase 3 (23/12/2026, PostgreSQL 18.6, Windows):** recriação com
 `run_all.sql` e testes T01–T14, V01–V10 e C01–C15 executados, todos com `OK`
 (39 de 39). Os testes R01–R10 foram validados pelo Diogo.
+
+**Validação da correção das roles (27/12/2026, PostgreSQL 18.6, Windows):** o
+`run_all.sql` foi executado duas vezes seguidas na base `Alojamento`, com uma
+segunda base no mesmo servidor a usar as mesmas roles, sem qualquer erro.
 
 ## Ferramentas
 
